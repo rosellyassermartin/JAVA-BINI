@@ -1,0 +1,14 @@
+[11:55 PM] *** moko has joined the chat! ***
+[11:55 PM] *** Welcome to the chat, moko! ***
+[11:55 PM] moko: hello
+[11:55 PM] ask: hello moko
+[11:55 PM] *** def has joined the chat! ***
+[11:55 PM] [PM] def → moko: hi moko
+[11:55 PM] [PM] moko → def: hello def
+[11:56 PM] [PM] def → moko: 📎 File: 3.1.docx
+[11:56 PM] moko: 😊
+[11:57 PM] [PM] moko → def: 😊
+[11:57 PM] def: hello
+[11:57 PM] def: okay po
+[11:58 PM] def: helllo
+[11:58 PM] *** def has left the chat. ***

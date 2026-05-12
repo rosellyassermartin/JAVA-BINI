@@ -1,0 +1,5 @@
+[03:24 AM] *** rosell has joined the chat! ***
+[03:24 AM] *** Welcome to the chat, rosell! ***
+[03:25 AM] rosell: hello
+[03:25 AM] *** ⚠ Username 'rosell' is already taken. ***
+[03:25 AM] *** ⚠ Disconnected from server. ***
