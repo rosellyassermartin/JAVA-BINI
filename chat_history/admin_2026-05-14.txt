@@ -1,0 +1,5 @@
+[01:15 PM] *** bob has joined the chat! ***
+[01:16 PM] *** admin has joined the room. ***
+[01:16 PM] *** bob has left the room. ***
+[01:16 PM] *** bob has left the chat. ***
+[01:16 PM] *** ⚠ Disconnected from server. ***

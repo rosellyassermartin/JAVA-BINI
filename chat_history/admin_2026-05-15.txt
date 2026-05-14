@@ -1,0 +1,4 @@
+[03:50 AM] *** admin has joined the room. ***
+[03:56 AM] *** alice has left the chat. ***
+[03:56 AM] *** yasser has left the chat. ***
+[03:56 AM] *** bob has left the chat. ***

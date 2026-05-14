@@ -1,0 +1,86 @@
+[01:21 AM] *** ⚠ Disconnected from server. ***
+[01:27 AM] *** yasser has joined the room. ***
+[01:28 AM] *** bob has joined the chat! ***
+[01:28 AM] *** alice has joined the chat! ***
+[01:28 AM] *** alice has joined the room. ***
+[01:29 AM] *** yasser has joined the room. ***
+[01:29 AM] yasser: hello this is yasser-study
+[01:29 AM] *** alice has joined the room. ***
+[01:30 AM] [PM] alice → yasser: hi this is a
+[01:30 AM] *** yasser has joined the room. ***
+[01:30 AM] *** alice has joined the room. ***
+[01:31 AM] *** alice has left the room. ***
+[01:31 AM] *** alice has left the room. ***
+[01:31 AM] *** alice has left the room. ***
+[01:31 AM] *** alice has left the chat. ***
+[01:31 AM] *** alice has joined the chat! ***
+[01:31 AM] *** alice has joined the room. ***
+[01:31 AM] *** alice has joined the room. ***
+[01:35 AM] *** yasser has joined the room. ***
+[01:35 AM] *** yasser has joined the room. ***
+[01:35 AM] *** yasser has joined the room. ***
+[01:35 AM] yasser: sasdasda
+[01:35 AM] *** alice has joined the chat! ***
+[01:36 AM] alice: hello this is the lobby
+[01:37 AM] *** ⚠ Disconnected from server. ***
+[01:39 AM] *** alice has joined the chat! ***
+[01:40 AM] alice: ahafaadadasdas
+[01:44 AM] yasser: 📎 File: 3.1.docx
+[01:46 AM] *** yasser has joined the room. ***
+[01:46 AM] *** yasser has joined the room. ***
+[01:46 AM] *** yasser has joined the room. ***
+[01:46 AM] *** yasser has joined the room. ***
+[01:47 AM] *** alice has joined the chat! ***
+[01:47 AM] *** alice has joined the room. ***
+[01:47 AM] alice: hello
+[01:47 AM] alice: this is wayne room
+[01:48 AM] *** yasser has joined the room. ***
+[02:00 AM] *** yasser has joined the room. ***
+[02:00 AM] *** yasser has joined the room. ***
+[02:00 AM] *** alice has joined the chat! ***
+[02:00 AM] *** alice has joined the room. ***
+[02:00 AM] *** alice has left the room. ***
+[02:00 AM] *** ⚠ Disconnected from server. ***
+[02:05 AM] yasser: 📎 File: 3.1.docx
+[02:12 AM] *** alice has joined the chat! ***
+[02:13 AM] *** bob has joined the chat! ***
+[02:15 AM] *** admin has joined the chat! ***
+[02:15 AM] *** admin has left the chat. ***
+[02:15 AM] *** yasser has joined the room. ***
+[02:15 AM] *** alice has joined the room. ***
+[02:16 AM] *** bob has left the room. ***
+[02:16 AM] *** bob has left the chat. ***
+[02:16 AM] *** bob has joined the chat! ***
+[03:01 AM] *** yasser has joined the room. ***
+[03:01 AM] *** bob has joined the chat! ***
+[03:01 AM] *** bob has joined the room. ***
+[03:01 AM] *** bob has left the room. ***
+[03:02 AM] *** yasser has joined the room. ***
+[03:02 AM] *** yasser has joined the room. ***
+[03:02 AM] yasser: hello
+[03:02 AM] bob: hi
+[03:03 AM] *** alice has joined the chat! ***
+[03:18 AM] [PM] yasser → bob: yaser
+[03:24 AM] [PM] yasser → alice: hello
+[03:44 AM] *** alice has left the chat. ***
+[03:45 AM] *** yasser has joined the room. ***
+[03:45 AM] *** yasser has joined the room. ***
+[03:46 AM] *** alice has joined the chat! ***
+[03:46 AM] *** bob has joined the chat! ***
+[03:46 AM] *** bob has joined the room. ***
+[03:47 AM] *** bob has left the room. ***
+[03:48 AM] *** alice has joined the room. ***
+[03:50 AM] *** admin has joined the chat! ***
+[03:56 AM] *** alice has left the chat. ***
+[04:37 AM] *** yasser has joined the room. ***
+[04:37 AM] *** yasser has joined the room. ***
+[04:37 AM] *** alice has joined the chat! ***
+[04:38 AM] *** bob has joined the chat! ***
+[04:41 AM] *** yasser has joined the room. ***
+[04:45 AM] *** bob has left the room. ***
+[04:45 AM] *** alice has left the room. ***
+[04:46 AM] yasser: hello guys
+[04:46 AM] *** yasser has joined the room. ***
+[04:46 AM] bob: mic test
+[04:47 AM] *** bob has left the room. ***
+[04:49 AM] *** alice has left the chat. ***

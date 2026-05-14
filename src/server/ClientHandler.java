@@ -6,154 +6,176 @@ import java.io.*;
 import java.net.Socket;
 
 /**
- * ClientHandler.java — One instance per connected client, running on its own thread.
+ * ClientHandler.java — Fixed version.
  *
- * Each ClientHandler:
- *   • Owns the Socket for exactly one client.
- *   • Reads incoming Message objects from the client (blocking read loop).
- *   • Hands each received message to ChatServer.routeMessage() for delivery.
- *   • Provides a sendMessage() method used by the server to push messages out.
- *   • Cleans up and unregisters from the server when the client disconnects.
+ * BUG FIXES:
+ *   1. currentRoom is now the SINGLE SOURCE OF TRUTH for room membership.
+ *      ChatServer.joinRoom() and leaveRoom() always call setCurrentRoom()
+ *      so handler.getCurrentRoom() is always accurate.
+ *
+ *   2. cleanup() calls unregisterClient() exactly ONCE.
+ *      The running flag prevents double-cleanup races.
  */
 public class ClientHandler implements Runnable {
 
-    // ── Fields ─────────────────────────────────────────────────────────────
-    private final Socket     clientSocket; // The TCP connection to this client
-    private final ChatServer server;       // Reference to route messages through
+    private final Socket     clientSocket;
+    private final ChatServer server;
 
-    private ObjectOutputStream outputStream; // We write Message objects here
-    private ObjectInputStream  inputStream;  // We read Message objects from here
+    private ObjectOutputStream outputStream;
+    private ObjectInputStream  inputStream;
 
-    private String   username;    // Set after the JOIN message arrives
-    private String   threadName;  // Stored for the admin GUI display
-    private boolean  running = false;
+    private String  username;
+    private String  threadName;
+    private boolean running = false;
 
-    // ── Constructor ────────────────────────────────────────────────────────
+    // Single source of truth for room membership.
+    // Set by ChatServer.joinRoom() / leaveRoom() / unregisterClient().
+    private volatile String currentRoom = null;
+
     public ClientHandler(Socket socket, ChatServer server) {
         this.clientSocket = socket;
         this.server       = server;
         this.threadName   = Thread.currentThread().getName();
     }
 
-    // ── Runnable entry point ───────────────────────────────────────────────
     @Override
     public void run() {
-        // Save the actual thread name (assigned by JVM when thread starts)
         this.threadName = Thread.currentThread().getName();
         running = true;
 
         try {
-            // ── Step 1: Open streams ───────────────────────────────────────
-            // IMPORTANT: ObjectOutputStream must be created BEFORE
-            // ObjectInputStream — otherwise both sides deadlock waiting for
-            // the other's stream header.
             outputStream = new ObjectOutputStream(clientSocket.getOutputStream());
-            outputStream.flush(); // flush the stream header immediately
-
+            outputStream.flush();
             inputStream  = new ObjectInputStream(clientSocket.getInputStream());
 
-            server.log("Streams opened for new client from "
-                    + clientSocket.getInetAddress());
+            // ── LOGIN ──────────────────────────────────────────────────────
+            Message loginMsg = (Message) inputStream.readObject();
 
-            // ── Step 2: Read the JOIN message with the username ────────────
-            Message joinMessage = (Message) inputStream.readObject();
-
-            if (joinMessage.getType() != Message.Type.JOIN) {
-                server.log("Expected JOIN but got: " + joinMessage.getType());
-                cleanup();
-                return;
-            }
-
-            username = joinMessage.getSender().trim();
-
-            // Validate: username must not be empty
-            if (username.isEmpty()) {
+            if (loginMsg.getType() != Message.Type.LOGIN) {
                 sendMessage(new Message(
-                    Message.Type.SERVER_INFO,
-                    "Server", null,
-                    "ERROR:Username cannot be empty."
-                ));
+                        Message.Type.SERVER_INFO, "Server", null,
+                        "ERROR:Please login first."));
                 cleanup();
                 return;
             }
 
-            // Try to register with the server (fails if username is taken)
+            String loginUsername = loginMsg.getSender().trim().toLowerCase();
+            String loginPassword = loginMsg.getPassword();
+            boolean valid = server.validateLogin(loginUsername, loginPassword);
+
+            if (!valid) {
+                Message failMsg = new Message(
+                        Message.Type.LOGIN, "Server", null, "FAIL");
+                failMsg.setRoomAction("FAIL");
+                sendMessage(failMsg);
+                cleanup();
+                return;
+            }
+
+            Message okMsg = new Message(
+                    Message.Type.LOGIN, "Server", loginUsername, "OK");
+            okMsg.setRoomAction("OK");
+            sendMessage(okMsg);
+
+            // ── JOIN CONFIRM ───────────────────────────────────────────────
+            Message joinMsg = (Message) inputStream.readObject();
+            if (joinMsg.getType() != Message.Type.JOIN) {
+                cleanup();
+                return;
+            }
+
+            username = loginUsername;
             boolean accepted = server.registerClient(username, this);
+
             if (!accepted) {
                 sendMessage(new Message(
-                    Message.Type.SERVER_INFO,
-                    "Server", null,
-                    "ERROR:Username '" + username + "' is already taken."
-                ));
+                        Message.Type.SERVER_INFO, "Server", null,
+                        "ERROR:Username already connected."));
                 cleanup();
                 return;
             }
 
-            // Send a welcome confirmation to this specific client
             sendMessage(new Message(
-                Message.Type.SERVER_INFO,
-                "Server", username,
-                "Welcome to the chat, " + username + "!"
-            ));
+                    Message.Type.SERVER_INFO, "Server", username,
+                    "Welcome to the chat, " + username + "!"));
 
-            // ── Step 3: Main read loop ─────────────────────────────────────
-            // Block waiting for messages; each one gets routed by the server.
+            sendInitialRoomList();
+
+            // ── MAIN LOOP ──────────────────────────────────────────────────
             while (running) {
                 Message incoming = (Message) inputStream.readObject();
                 server.routeMessage(incoming);
             }
 
         } catch (EOFException | java.net.SocketException e) {
-            // These are normal — client closed the window / disconnected
-            server.log("Client '" + username + "' disconnected normally.");
+            server.log("Client disconnected: " + username);
+
         } catch (IOException e) {
-            server.log("IO error for client '" + username + "': " + e.getMessage());
+            server.log("IO error (" + username + "): " + e.getMessage());
+
         } catch (ClassNotFoundException e) {
-            server.log("Unknown object received from '" + username + "': "
-                    + e.getMessage());
+            server.log("Unknown object: " + e.getMessage());
+
         } finally {
             cleanup();
         }
     }
 
-    // ── Outbound sending ───────────────────────────────────────────────────
-    /**
-     * Sends a Message to this client over the socket.
-     * Synchronized so two threads can't write to the stream simultaneously.
-     */
+    private void sendInitialRoomList() {
+        Message listReq = new Message(
+                Message.Type.ROOM_ACTION, username, null, "");
+        listReq.setRoomAction("LIST");
+        server.routeMessage(listReq);
+    }
+
     public synchronized void sendMessage(Message message) {
         try {
             if (outputStream != null) {
                 outputStream.writeObject(message);
-                // Reset clears the stream's object cache — without this,
-                // if you send the "same" object twice, the second send is
-                // a back-reference and the client may see stale data.
                 outputStream.reset();
                 outputStream.flush();
             }
         } catch (IOException e) {
-            server.log("Failed to send message to '" + username + "': "
-                    + e.getMessage());
             running = false;
+            server.log("Send error to '" + username + "': " + e.getMessage());
         }
     }
 
-    // ── Cleanup ────────────────────────────────────────────────────────────
-    /** Closes streams and socket, and removes this handler from the server. */
+    /**
+     * FIX: cleanup() guards with a flag so it can only run once,
+     * preventing double-unregister races when both the listener
+     * thread and an IO-error path try to clean up simultaneously.
+     */
+    private volatile boolean cleanedUp = false;
+
     private void cleanup() {
+        synchronized (this) {
+            if (cleanedUp) return;
+            cleanedUp = true;
+        }
         running = false;
+
+        // Unregister handles room removal and user-list broadcasts
         server.unregisterClient(username);
+
         try {
             if (inputStream  != null) inputStream.close();
             if (outputStream != null) outputStream.close();
             if (clientSocket != null && !clientSocket.isClosed())
                 clientSocket.close();
         } catch (IOException e) {
-            server.log("Cleanup error for '" + username + "': " + e.getMessage());
+            server.log("Cleanup error: " + e.getMessage());
         }
     }
 
+    // ── Room state ─────────────────────────────────────────────────────────
+    public synchronized String getCurrentRoom() { return currentRoom; }
+
+    public synchronized void setCurrentRoom(String room) {
+        this.currentRoom = room;
+    }
+
     // ── Getters ────────────────────────────────────────────────────────────
-    public String getUsername()   { return username; }
+    public String getUsername()   { return username;   }
     public String getThreadName() { return threadName; }
 }

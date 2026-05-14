@@ -11,177 +11,317 @@ import java.nio.file.*;
 import java.util.List;
 
 /**
- * ClientGUI.java — The main chat window for each connected user.
+ * ClientGUI.java — Main chat window with Login, Rooms, and Typing Indicator.
  *
- * CHANGE: Clients no longer have a hardcoded SERVER_IP = "127.0.0.1".
- * Instead, a dialog box appears on startup asking the user to type the
- * server's LAN IP address (e.g. 192.168.1.5). This makes the client
- * work on ANY computer in the same network without recompiling.
+ * FIX: Server IP is now hardcoded to 172.168.11.10 — no manual input needed.
+ *      Change this IP to match PC1's actual IP in the comlab.
  */
 public class ClientGUI extends JFrame {
 
-    // ── Constants ──────────────────────────────────────────────────────────
-    // CHANGE: SERVER_IP is no longer hardcoded here.
-    // It is now collected from the user via a dialog box at startup.
-    // SERVER_PORT stays the same — all machines use port 5000.
-    private static final int SERVER_PORT = 5000;
+    // ── Network config ─────────────────────────────────────────────────────
+    private static final int    SERVER_PORT = 5000;
+    private static final String SERVER_IP   = "172.168.11.10"; // ← Change this to PC1's IP
 
-    // ── Core components ────────────────────────────────────────────────────
+    // ── Core objects ───────────────────────────────────────────────────────
     private ChatClient         client;
     private ChatHistoryManager historyManager;
     private String             username;
+    private String             serverIp;
 
-    // CHANGE: serverIp is now a variable, not a constant.
-    // It gets filled in by promptServerIp() before connecting.
-    private String serverIp;
-
-    // ── Swing widgets ──────────────────────────────────────────────────────
-    private JTextPane  chatPane;
+    // ── Chat display ───────────────────────────────────────────────────────
+    private JTextPane      chatPane;
     private StyledDocument chatDoc;
 
+    // ── Input area ─────────────────────────────────────────────────────────
     private JTextField inputField;
     private JButton    sendButton;
     private JButton    sendFileButton;
 
+    // ── Online users panel (right) ─────────────────────────────────────────
     private DefaultListModel<String> userListModel;
     private JList<String>            onlineUsersList;
     private JComboBox<String>        sendToCombo;
 
+    // ── Room panel (left) ─────────────────────────────────────────────────
+    private DefaultListModel<String> roomListModel;
+    private JList<String>            roomJList;
+    private JLabel                   currentRoomLabel;
+
+    // ── Status bar ─────────────────────────────────────────────────────────
     private JLabel statusLabel;
     private JLabel addressLabel;
     private JPanel statusDot;
 
-    // ── Colors for styled text ─────────────────────────────────────────────
+    // ── Typing indicator ───────────────────────────────────────────────────
+    private JLabel  typingLabel;
+    private javax.swing.Timer typingClearTimer;
+
+    // ── Typing debounce ────────────────────────────────────────────────────
+    private javax.swing.Timer typingDebounceTimer;
+    private boolean           isTyping = false;
+
+    // ── Colors ─────────────────────────────────────────────────────────────
     private static final Color COLOR_MY_MSG      = new Color(0, 100, 200);
     private static final Color COLOR_OTHER_MSG   = new Color(30, 100, 30);
     private static final Color COLOR_SYSTEM_MSG  = new Color(150, 100, 0);
     private static final Color COLOR_PRIVATE_MSG = new Color(160, 0, 160);
     private static final Color COLOR_TIMESTAMP   = new Color(130, 130, 130);
     private static final Color COLOR_ERROR       = new Color(200, 0, 0);
+    private static final Color COLOR_ROOM_MSG    = new Color(0, 120, 120);
 
     private static final String EMOJI_HINT =
-        "Emoji: :) 😊  :( 😢  :D 😄  ;) 😉  :P 😛  <3 ❤️  :+1: 👍  :fire: 🔥  :wave: 👋";
+        "  Emoji: :) 😊  :( 😢  :D 😄  <3 ❤️  :fire: 🔥  :wave: 👋";
 
     // ── Constructor ────────────────────────────────────────────────────────
     public ClientGUI() {
-        // CHANGE: We now ask for the server IP BEFORE asking for the username.
-        // This order matters: the client PC needs to know where to connect.
-        promptServerIp();   // Step 1: Ask "What is the server's IP?"
-        promptUsername();   // Step 2: Ask "What is your username?"
+        showLoginWindow();
     }
 
-    // ── NEW: Step 1 — Ask the user to enter the server's LAN IP ───────────
-    /**
-     * CHANGE: This method is entirely new.
-     *
-     * On a LAN setup, the server computer has its own IP address
-     * (e.g. 192.168.1.5). Every client PC must type this address
-     * so Java knows where to open the TCP socket.
-     *
-     * The default value shown in the dialog is "192.168.1." as a hint,
-     * so students only need to type the last number (e.g. .5).
-     *
-     * Why not hardcode it? Because:
-     *   - Different labs have different IP ranges.
-     *   - The server IP can change if the router restarts.
-     *   - This way, no recompiling is needed.
-     */
-    private void promptServerIp() {
+    // ══════════════════════════════════════════════════════════════════════
+    // LOGIN WINDOW
+    // ══════════════════════════════════════════════════════════════════════
 
-        client = new ChatClient(serverIp, SERVER_PORT, username);
-        
-    while (true) {
+    private void showLoginWindow() {
+        JDialog loginDialog = new JDialog((Frame) null, "ChatSystem-BINI", true);
+        loginDialog.setSize(400, 260);
+        loginDialog.setLocationRelativeTo(null);
+        loginDialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        loginDialog.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosed(WindowEvent e) { System.exit(0); }
+        });
 
-        String input = JOptionPane.showInputDialog(
-            null,
-            "Enter the Server IP Address:\nExample: 192.168.1.5",
-            "Connect to Chat Server",
-            JOptionPane.PLAIN_MESSAGE
-        );
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBorder(BorderFactory.createEmptyBorder(20, 30, 20, 30));
+        panel.setBackground(new Color(245, 247, 250));
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(6, 6, 6, 6);
+        gbc.fill   = GridBagConstraints.HORIZONTAL;
 
-        if (input == null) {
-            System.exit(0);
-        }
+        // Title
+        JLabel titleLabel = new JLabel("ChatSystem Login -BINI UCLM VERSION", SwingConstants.CENTER);
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 18));
+        titleLabel.setForeground(new Color(30, 90, 180));
+        gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = 2;
+        panel.add(titleLabel, gbc);
+        gbc.gridwidth = 1;
 
-        input = input.trim();
+        // Username field
+        gbc.gridx = 0; gbc.gridy = 1;
+        panel.add(new JLabel("Username:"), gbc);
+        JTextField usernameField = new JTextField(18);
+        usernameField.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        gbc.gridx = 1;
+        panel.add(usernameField, gbc);
 
-        if (!input.isEmpty()) {
-            serverIp = input;
-            break;
-        } else {
-            JOptionPane.showMessageDialog(
-                null,
-                "IP address cannot be empty.",
-                "Invalid IP",
-                JOptionPane.WARNING_MESSAGE
-            );
-        }
-    }
-}
-    // ── Step 2 — Username prompt (unchanged logic) ─────────────────────────
-    private void promptUsername() {
-        while (true) {
-            String input = JOptionPane.showInputDialog(
-                null,
-                "Enter your username:",
-                "Welcome to ChatSystem",
-                JOptionPane.PLAIN_MESSAGE
-            );
+        // Password field
+        gbc.gridx = 0; gbc.gridy = 2;
+        panel.add(new JLabel("Password:"), gbc);
+        JPasswordField passwordField = new JPasswordField(18);
+        gbc.gridx = 1;
+        panel.add(passwordField, gbc);
 
-            if (input == null) {
-                System.exit(0);
+        // Status/error label
+        JLabel statusMsg = new JLabel(" ", SwingConstants.CENTER);
+        statusMsg.setFont(new Font("SansSerif", Font.ITALIC, 12));
+        statusMsg.setForeground(Color.RED);
+        gbc.gridx = 0; gbc.gridy = 3; gbc.gridwidth = 2;
+        panel.add(statusMsg, gbc);
+        gbc.gridwidth = 1;
+
+        // Buttons
+        JButton loginBtn  = new JButton("Login");
+        JButton cancelBtn = new JButton("Cancel");
+        loginBtn.setBackground(new Color(0, 120, 215));
+        loginBtn.setForeground(Color.WHITE);
+        loginBtn.setOpaque(true);
+        loginBtn.setBorderPainted(false);
+        loginBtn.setFont(new Font("SansSerif", Font.BOLD, 13));
+
+        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
+        btnPanel.setOpaque(false);
+        btnPanel.add(loginBtn);
+        btnPanel.add(cancelBtn);
+        gbc.gridx = 0; gbc.gridy = 4; gbc.gridwidth = 2;
+        panel.add(btnPanel, gbc);
+
+        loginDialog.add(panel);
+
+        // ── Login action ───────────────────────────────────────────────────
+        Runnable doLogin = () -> {
+            String user = usernameField.getText().trim().toLowerCase();
+            String pass = new String(passwordField.getPassword());
+
+            if (user.isEmpty()) {
+                statusMsg.setText("Please enter your username.");
+                return;
+            }
+            if (pass.isEmpty()) {
+                statusMsg.setText("Please enter your password.");
+                return;
             }
 
-            input = input.trim();
-            if (!input.isEmpty()) {
-                username = input;
-                break;
-            } else {
-                JOptionPane.showMessageDialog(
-                    null,
-                    "Username cannot be empty. Please try again.",
-                    "Invalid Username",
-                    JOptionPane.WARNING_MESSAGE
-                );
-            }
-        }
+            statusMsg.setForeground(new Color(0, 130, 0));
+            statusMsg.setText("Connecting to " + SERVER_IP + "...");
+            loginBtn.setEnabled(false);
 
-        historyManager = new ChatHistoryManager(username);
-        initUI();
-        connectToServer();
+            new Thread(() -> {
+                try {
+                    client = new ChatClient(SERVER_IP, SERVER_PORT);
+                    client.openConnection();
+                    boolean ok = client.login(user, pass);
+
+                    SwingUtilities.invokeLater(() -> {
+                        if (ok) {
+                            serverIp = SERVER_IP;
+                            username = user;
+                            historyManager = new ChatHistoryManager(username);
+                            loginDialog.removeWindowListener(
+                                loginDialog.getWindowListeners()[0]);
+                            loginDialog.dispose();
+                            buildAndShowMainWindow();
+                        } else {
+                            statusMsg.setForeground(Color.RED);
+                            statusMsg.setText("Invalid username or password.");
+                            loginBtn.setEnabled(true);
+                            passwordField.setText("");
+                        }
+                    });
+                } catch (IOException ex) {
+                    SwingUtilities.invokeLater(() -> {
+                        statusMsg.setForeground(Color.RED);
+                        statusMsg.setText("Cannot connect to " + SERVER_IP + ":" + SERVER_PORT);
+                        loginBtn.setEnabled(true);
+                    });
+                }
+            }, "LoginThread").start();
+        };
+
+        loginBtn.addActionListener(e -> doLogin.run());
+        passwordField.addActionListener(e -> doLogin.run());
+        usernameField.addActionListener(e -> passwordField.requestFocus());
+        cancelBtn.addActionListener(e -> System.exit(0));
+
+        loginDialog.setVisible(true);
     }
 
-    // ── UI construction (unchanged) ────────────────────────────────────────
-    private void initUI() {
-        setTitle("ChatSystem — " + username);
-        setSize(900, 650);
+    // ══════════════════════════════════════════════════════════════════════
+    // MAIN CHAT WINDOW
+    // ══════════════════════════════════════════════════════════════════════
+
+    private void buildAndShowMainWindow() {
+        setTitle("ChatSystem — " + username + "  |  Lobby");
+        setSize(1100, 680);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setLocationRelativeTo(null);
 
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                if (client != null && client.isConnected()) {
-                    client.disconnect();
-                }
+                if (client != null && client.isConnected()) client.disconnect();
                 System.exit(0);
             }
         });
 
         setLayout(new BorderLayout(4, 4));
-        add(buildStatusBar(),   BorderLayout.NORTH);
+
+        JLabel hintLabel = new JLabel(EMOJI_HINT);
+        hintLabel.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        hintLabel.setForeground(Color.GRAY);
+        hintLabel.setBorder(BorderFactory.createEmptyBorder(1, 5, 1, 5));
+
+        JPanel northWrapper = new JPanel(new BorderLayout());
+        northWrapper.add(buildStatusBar(), BorderLayout.NORTH);
+        northWrapper.add(hintLabel,        BorderLayout.SOUTH);
+
+        add(northWrapper,       BorderLayout.NORTH);
+        add(buildRoomPanel(),   BorderLayout.WEST);
         add(buildChatPanel(),   BorderLayout.CENTER);
         add(buildRightPanel(),  BorderLayout.EAST);
         add(buildInputPanel(),  BorderLayout.SOUTH);
 
-        JLabel hintLabel = new JLabel("  " + EMOJI_HINT);
-        hintLabel.setFont(new Font("SansSerif", Font.PLAIN, 11));
-        hintLabel.setForeground(Color.GRAY);
-        hintLabel.setBorder(BorderFactory.createEmptyBorder(2, 5, 2, 5));
-        JPanel northWrapper = new JPanel(new BorderLayout());
-        northWrapper.add(buildStatusBar(), BorderLayout.NORTH);
-        northWrapper.add(hintLabel, BorderLayout.SOUTH);
-        add(northWrapper, BorderLayout.NORTH);
+        registerClientCallbacks();
+        setConnectionStatus(true);
+        client.requestRoomList();
+        loadAndDisplayHistory();
+
+        setVisible(true);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // ROOM PANEL (left side)
+    // ══════════════════════════════════════════════════════════════════════
+
+    private JPanel buildRoomPanel() {
+        JPanel panel = new JPanel(new BorderLayout(0, 4));
+        panel.setPreferredSize(new Dimension(170, 0));
+        panel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 3));
+        panel.setBackground(new Color(240, 243, 248));
+
+        currentRoomLabel = new JLabel("📍 Lobby");
+        currentRoomLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+        currentRoomLabel.setForeground(new Color(0, 90, 180));
+        currentRoomLabel.setBorder(BorderFactory.createEmptyBorder(2, 4, 4, 4));
+
+        roomListModel = new DefaultListModel<>();
+        roomJList     = new JList<>(roomListModel);
+        roomJList.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        roomJList.setBackground(Color.WHITE);
+        roomJList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+
+        JScrollPane roomScroll = new JScrollPane(roomJList);
+        roomScroll.setBorder(BorderFactory.createTitledBorder(
+            BorderFactory.createEtchedBorder(), "Chat Rooms",
+            javax.swing.border.TitledBorder.LEFT,
+            javax.swing.border.TitledBorder.TOP,
+            new Font("SansSerif", Font.BOLD, 11)));
+
+        JButton joinBtn   = new JButton("Join");
+        JButton createBtn = new JButton("+ New");
+        JButton leaveBtn  = new JButton("Leave");
+
+        joinBtn.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        createBtn.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        leaveBtn.setFont(new Font("SansSerif", Font.PLAIN, 11));
+
+        joinBtn.addActionListener(e -> {
+            String selected = roomJList.getSelectedValue();
+            if (selected == null) {
+                JOptionPane.showMessageDialog(this,
+                    "Please select a room first.", "No Room Selected",
+                    JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            String roomName = selected.split(" ")[0].trim();
+            client.joinRoom(roomName);
+        });
+
+        createBtn.addActionListener(e -> {
+            String roomName = JOptionPane.showInputDialog(
+                this, "Enter new room name:", "Create Room",
+                JOptionPane.PLAIN_MESSAGE);
+            if (roomName != null && !roomName.trim().isEmpty()) {
+                client.createRoom(roomName.trim());
+            }
+        });
+
+        leaveBtn.addActionListener(e -> {
+            if (client.getCurrentRoom() == null) {
+                appendSystemText("You are already in the Lobby.", COLOR_SYSTEM_MSG);
+                return;
+            }
+            client.leaveCurrentRoom();
+        });
+
+        JPanel btnRow = new JPanel(new GridLayout(1, 3, 3, 0));
+        btnRow.setOpaque(false);
+        btnRow.add(joinBtn);
+        btnRow.add(createBtn);
+        btnRow.add(leaveBtn);
+
+        panel.add(currentRoomLabel, BorderLayout.NORTH);
+        panel.add(roomScroll,       BorderLayout.CENTER);
+        panel.add(btnRow,           BorderLayout.SOUTH);
+        return panel;
     }
 
     // ── Status bar ─────────────────────────────────────────────────────────
@@ -190,8 +330,7 @@ public class ClientGUI extends JFrame {
         panel.setBackground(new Color(50, 50, 50));
 
         statusDot = new JPanel() {
-            @Override
-            protected void paintComponent(Graphics g) {
+            @Override protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
                 g.setColor(getBackground());
                 g.fillOval(0, 0, 12, 12);
@@ -205,9 +344,7 @@ public class ClientGUI extends JFrame {
         statusLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
         statusLabel.setForeground(Color.RED);
 
-        // CHANGE: addressLabel now shows the actual serverIp entered by the user,
-        // not a hardcoded "127.0.0.1". This confirms which server they connected to.
-        addressLabel = new JLabel(serverIp + ":" + SERVER_PORT);
+        addressLabel = new JLabel("--");
         addressLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
         addressLabel.setForeground(Color.LIGHT_GRAY);
 
@@ -224,7 +361,7 @@ public class ClientGUI extends JFrame {
         return panel;
     }
 
-    // ── Chat display (unchanged) ───────────────────────────────────────────
+    // ── Chat display ───────────────────────────────────────────────────────
     private JScrollPane buildChatPanel() {
         chatPane = new JTextPane();
         chatPane.setEditable(false);
@@ -232,25 +369,23 @@ public class ClientGUI extends JFrame {
         chatPane.setBackground(new Color(252, 252, 252));
         chatPane.setMargin(new Insets(8, 8, 8, 8));
         chatDoc = chatPane.getStyledDocument();
-
         JScrollPane scroll = new JScrollPane(chatPane);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         return scroll;
     }
 
-    // ── Right panel (unchanged) ────────────────────────────────────────────
+    // ── Right panel: online users + send-to selector ───────────────────────
     private JPanel buildRightPanel() {
         JPanel panel = new JPanel(new BorderLayout(0, 5));
         panel.setBorder(BorderFactory.createEmptyBorder(5, 3, 5, 5));
-        panel.setPreferredSize(new Dimension(180, 0));
+        panel.setPreferredSize(new Dimension(160, 0));
         panel.setBackground(new Color(245, 245, 248));
 
-        userListModel = new DefaultListModel<>();
+        userListModel   = new DefaultListModel<>();
         onlineUsersList = new JList<>(userListModel);
-        onlineUsersList.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        onlineUsersList.setFont(new Font("SansSerif", Font.PLAIN, 12));
         onlineUsersList.setBackground(Color.WHITE);
         onlineUsersList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-
         onlineUsersList.addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 String selected = onlineUsersList.getSelectedValue();
@@ -265,19 +400,15 @@ public class ClientGUI extends JFrame {
             BorderFactory.createEtchedBorder(), "Online Users",
             javax.swing.border.TitledBorder.LEFT,
             javax.swing.border.TitledBorder.TOP,
-            new Font("SansSerif", Font.BOLD, 11)
-        ));
+            new Font("SansSerif", Font.BOLD, 11)));
 
         JPanel sendToPanel = new JPanel(new BorderLayout(3, 3));
         sendToPanel.setBackground(new Color(245, 245, 248));
-
         JLabel sendToLabel = new JLabel("Send to:");
-        sendToLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
-
+        sendToLabel.setFont(new Font("SansSerif", Font.BOLD, 11));
         sendToCombo = new JComboBox<>();
         sendToCombo.addItem("All");
-        sendToCombo.setFont(new Font("SansSerif", Font.PLAIN, 12));
-
+        sendToCombo.setFont(new Font("SansSerif", Font.PLAIN, 11));
         sendToPanel.add(sendToLabel, BorderLayout.NORTH);
         sendToPanel.add(sendToCombo, BorderLayout.CENTER);
 
@@ -286,118 +417,183 @@ public class ClientGUI extends JFrame {
         return panel;
     }
 
-    // ── Input panel (unchanged) ────────────────────────────────────────────
+    // ── Input panel (bottom) ───────────────────────────────────────────────
     private JPanel buildInputPanel() {
-        JPanel panel = new JPanel(new BorderLayout(5, 5));
-        panel.setBorder(BorderFactory.createCompoundBorder(
+        JPanel wrapper = new JPanel(new BorderLayout());
+
+        typingLabel = new JLabel(" ");
+        typingLabel.setFont(new Font("SansSerif", Font.ITALIC, 11));
+        typingLabel.setForeground(new Color(100, 100, 180));
+        typingLabel.setBorder(BorderFactory.createEmptyBorder(1, 8, 1, 8));
+
+        JPanel inputRow = new JPanel(new BorderLayout(5, 5));
+        inputRow.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(1, 0, 0, 0, Color.LIGHT_GRAY),
-            BorderFactory.createEmptyBorder(6, 8, 8, 8)
-        ));
-        panel.setBackground(new Color(248, 248, 250));
+            BorderFactory.createEmptyBorder(6, 8, 8, 8)));
+        inputRow.setBackground(new Color(248, 248, 250));
 
         inputField = new JTextField();
         inputField.setFont(new Font("SansSerif", Font.PLAIN, 14));
-        inputField.setToolTipText("Type a message and press Enter or click Send");
+        inputField.setToolTipText("Type a message and press Enter");
         inputField.addActionListener(e -> sendMessage());
+
+        typingDebounceTimer = new javax.swing.Timer(2000, e -> {
+            if (isTyping) {
+                isTyping = false;
+                client.sendTyping("STOP");
+            }
+        });
+        typingDebounceTimer.setRepeats(false);
+
+        inputField.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyTyped(KeyEvent e) {
+                if (client == null || !client.isConnected()) return;
+                if (!isTyping) {
+                    isTyping = true;
+                    client.sendTyping("START");
+                }
+                typingDebounceTimer.restart();
+            }
+        });
 
         sendButton = new JButton("Send ▶");
         sendButton.setFont(new Font("SansSerif", Font.BOLD, 13));
         sendButton.setBackground(new Color(0, 120, 215));
         sendButton.setForeground(Color.WHITE);
         sendButton.setFocusPainted(false);
-        sendButton.setPreferredSize(new Dimension(95, 35));
+        sendButton.setOpaque(true);
+        sendButton.setBorderPainted(false);
+        sendButton.setPreferredSize(new Dimension(90, 35));
         sendButton.addActionListener(e -> sendMessage());
 
-        sendFileButton = new JButton("📎 File");
-        sendFileButton.setFont(new Font("SansSerif", Font.PLAIN, 12));
-        sendFileButton.setPreferredSize(new Dimension(80, 35));
+        sendFileButton = new JButton("📎");
+        sendFileButton.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        sendFileButton.setPreferredSize(new Dimension(48, 35));
+        sendFileButton.setToolTipText("Send a file");
         sendFileButton.addActionListener(e -> sendFile());
 
-        JPanel buttonPanel = new JPanel(new GridLayout(1, 2, 4, 0));
-        buttonPanel.setOpaque(false);
-        buttonPanel.add(sendFileButton);
-        buttonPanel.add(sendButton);
+        JPanel btnPanel = new JPanel(new GridLayout(1, 2, 4, 0));
+        btnPanel.setOpaque(false);
+        btnPanel.add(sendFileButton);
+        btnPanel.add(sendButton);
 
-        panel.add(inputField,  BorderLayout.CENTER);
-        panel.add(buttonPanel, BorderLayout.EAST);
-        return panel;
+        inputRow.add(inputField, BorderLayout.CENTER);
+        inputRow.add(btnPanel,   BorderLayout.EAST);
+
+        wrapper.add(typingLabel, BorderLayout.NORTH);
+        wrapper.add(inputRow,    BorderLayout.CENTER);
+        return wrapper;
     }
 
-    // ── Connect to server ──────────────────────────────────────────────────
-    /**
-     * CHANGE: client = new ChatClient(serverIp, SERVER_PORT, username)
-     *
-     * Previously this used the hardcoded constant SERVER_IP = "127.0.0.1".
-     * Now it uses the serverIp variable that was filled in by promptServerIp().
-     * This is the ONLY line that needed to change in connectToServer().
-     */
-    private void connectToServer() {
-        // CHANGE: serverIp (variable) instead of SERVER_IP (hardcoded constant)
-        client = new ChatClient(serverIp, SERVER_PORT, username);
+    // ══════════════════════════════════════════════════════════════════════
+    // CALLBACKS
+    // ══════════════════════════════════════════════════════════════════════
 
+    private void registerClientCallbacks() {
         client.setOnMessageReceived(msg ->
-            SwingUtilities.invokeLater(() -> displayMessage(msg))
-        );
+            SwingUtilities.invokeLater(() -> displayMessage(msg)));
 
-        client.setOnUserListUpdated(userListStr ->
-            SwingUtilities.invokeLater(() -> updateUserList(userListStr))
-        );
+        client.setOnUserListUpdated(str ->
+            SwingUtilities.invokeLater(() -> updateUserList(str)));
 
         client.setOnConnectionStatusChanged(connected ->
-            SwingUtilities.invokeLater(() -> setConnectionStatus(connected))
-        );
+            SwingUtilities.invokeLater(() -> setConnectionStatus(connected)));
 
-        client.setOnFileReceived(fileMsg ->
-            SwingUtilities.invokeLater(() -> handleIncomingFile(fileMsg))
-        );
+        client.setOnFileReceived(msg ->
+            SwingUtilities.invokeLater(() -> handleIncomingFile(msg)));
 
-        new Thread(() -> {
-            try {
-                client.connect();
-                SwingUtilities.invokeLater(this::loadAndDisplayHistory);
-            } catch (IOException e) {
-                SwingUtilities.invokeLater(() -> {
-                    // CHANGE: Error message now shows the actual serverIp they typed,
-                    // which helps them realize they might have typed the wrong IP.
-                    appendSystemText("⚠ Could not connect to server at "
-                        + serverIp + ":" + SERVER_PORT
-                        + ".\nMake sure:\n"
-                        + "  1. The server is running on that computer.\n"
-                        + "  2. You typed the correct IP address.\n"
-                        + "  3. Both computers are on the same Wi-Fi/LAN.\n"
-                        + "  4. Windows Firewall allows port " + SERVER_PORT + ".",
-                        COLOR_ERROR);
-                });
-            }
-        }, "ConnectThread").start();
+        client.setOnRoomActionReceived(msg ->
+            SwingUtilities.invokeLater(() -> handleRoomAction(msg)));
 
-        setVisible(true);
+        client.setOnTypingReceived(msg ->
+            SwingUtilities.invokeLater(() -> showTypingIndicator(msg)));
     }
 
-    // ── Load chat history (unchanged) ──────────────────────────────────────
-    private void loadAndDisplayHistory() {
-        List<String> history = historyManager.loadHistory();
-        if (history.isEmpty()) return;
+    // ══════════════════════════════════════════════════════════════════════
+    // ROOM HANDLING
+    // ══════════════════════════════════════════════════════════════════════
 
-        appendSystemText(
-            "── Previous session history (" + history.size() + " messages) ──",
-            COLOR_TIMESTAMP
-        );
-        for (String line : history) {
-            appendRawText(line + "\n", Color.DARK_GRAY);
+    private void handleRoomAction(Message msg) {
+        String action = msg.getRoomAction();
+        if (action == null) return;
+
+        switch (action) {
+            case "ROOM_LIST":
+                updateRoomList(msg.getContent());
+                break;
+
+            case "SUCCESS":
+                String roomName = msg.getRoomName();
+                setTitle("ChatSystem — " + username + "  |  🏠 " + roomName);
+                currentRoomLabel.setText("🏠 " + roomName);
+                appendSystemText("You joined room: " + roomName, COLOR_ROOM_MSG);
+                client.requestRoomList();
+                break;
+
+            case "LEAVE":
+                setTitle("ChatSystem — " + username + "  |  Lobby");
+                currentRoomLabel.setText("📍 Lobby");
+                appendSystemText("You returned to the Lobby.", COLOR_SYSTEM_MSG);
+                client.requestRoomList();
+                break;
+
+            default:
+                break;
         }
-        appendSystemText("── Current session starts here ──", COLOR_TIMESTAMP);
     }
 
-    // ── Send message (unchanged) ───────────────────────────────────────────
+    private void updateRoomList(String roomListStr) {
+        roomListModel.clear();
+        if (roomListStr == null || roomListStr.trim().isEmpty()) return;
+        String[] rooms = roomListStr.split("\\|");
+        for (String room : rooms) {
+            String[] parts = room.split(":");
+            if (parts.length >= 2) {
+                roomListModel.addElement(parts[0] + " (" + parts[1] + ")");
+            } else if (parts.length == 1) {
+                roomListModel.addElement(parts[0]);
+            }
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // TYPING INDICATOR
+    // ══════════════════════════════════════════════════════════════════════
+
+    private void showTypingIndicator(Message msg) {
+        String sender = msg.getSender();
+        String status = msg.getContent();
+
+        if (sender.equals(username)) return;
+
+        if ("START".equals(status)) {
+            typingLabel.setText("✏ " + sender + " is typing...");
+            if (typingClearTimer != null) typingClearTimer.stop();
+            typingClearTimer = new javax.swing.Timer(3000, e -> typingLabel.setText(" "));
+            typingClearTimer.setRepeats(false);
+            typingClearTimer.start();
+        } else {
+            if (typingClearTimer != null) typingClearTimer.stop();
+            typingLabel.setText(" ");
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // MESSAGING
+    // ══════════════════════════════════════════════════════════════════════
+
     private void sendMessage() {
         String text = inputField.getText().trim();
         if (text.isEmpty()) return;
-
         if (client == null || !client.isConnected()) {
-            appendSystemText("⚠ Not connected to server.", COLOR_ERROR);
+            appendSystemText("⚠ Not connected.", COLOR_ERROR);
             return;
         }
+
+        isTyping = false;
+        typingDebounceTimer.stop();
+        client.sendTyping("STOP");
 
         String receiver = (String) sendToCombo.getSelectedItem();
         client.sendChatMessage(text, receiver);
@@ -405,93 +601,59 @@ public class ClientGUI extends JFrame {
         inputField.requestFocus();
     }
 
-    // ── Send file (unchanged) ──────────────────────────────────────────────
     private void sendFile() {
         if (client == null || !client.isConnected()) {
-            appendSystemText("⚠ Not connected to server.", COLOR_ERROR);
+            appendSystemText("⚠ Not connected.", COLOR_ERROR);
             return;
         }
-
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Select a file to send");
         chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
-            "Supported files (txt, pdf, jpg, png, docx)",
-            "txt", "pdf", "jpg", "jpeg", "png", "docx"
-        ));
+            "Supported files", "txt","pdf","jpg","jpeg","png","docx"));
         chooser.setAcceptAllFileFilterUsed(true);
-
-        int result = chooser.showOpenDialog(this);
-        if (result != JFileChooser.APPROVE_OPTION) return;
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
 
         File selectedFile = chooser.getSelectedFile();
-
-        long fileSizeMB = selectedFile.length() / (1024 * 1024);
-        if (fileSizeMB > 10) {
-            int ok = JOptionPane.showConfirmDialog(
-                this,
-                "This file is " + fileSizeMB + " MB. Send anyway?",
-                "Large File Warning",
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE
-            );
+        if (selectedFile.length() / (1024 * 1024) > 10) {
+            int ok = JOptionPane.showConfirmDialog(this,
+                "File is large. Send anyway?", "Warning",
+                JOptionPane.YES_NO_OPTION);
             if (ok != JOptionPane.YES_OPTION) return;
         }
-
         String receiver = (String) sendToCombo.getSelectedItem();
-
         new Thread(() -> {
             try {
                 client.sendFile(selectedFile, receiver);
                 SwingUtilities.invokeLater(() ->
-                    appendSystemText("📎 Sent file: " + selectedFile.getName(),
-                                     COLOR_SYSTEM_MSG)
-                );
+                    appendSystemText("📎 Sent: " + selectedFile.getName(), COLOR_SYSTEM_MSG));
             } catch (IOException e) {
                 SwingUtilities.invokeLater(() ->
-                    appendSystemText("⚠ File send failed: " + e.getMessage(),
-                                     COLOR_ERROR)
-                );
+                    appendSystemText("⚠ File send failed: " + e.getMessage(), COLOR_ERROR));
             }
         }, "FileSendThread").start();
     }
 
-    // ── Handle incoming file (unchanged) ───────────────────────────────────
     private void handleIncomingFile(Message fileMsg) {
         if (fileMsg.getSender().equals(username)) return;
-
         appendSystemText("📎 " + fileMsg.getSender()
-            + " is sending you a file: " + fileMsg.getFileName(),
-            COLOR_SYSTEM_MSG);
-
-        JFileChooser saveChooser = new JFileChooser();
-        saveChooser.setDialogTitle("Save received file");
-        saveChooser.setSelectedFile(new File(fileMsg.getFileName()));
-
-        int saveResult = saveChooser.showSaveDialog(this);
-        if (saveResult != JFileChooser.APPROVE_OPTION) {
-            appendSystemText("⚠ File save cancelled.", COLOR_SYSTEM_MSG);
-            return;
-        }
-
-        File saveLocation = saveChooser.getSelectedFile();
-
+            + " is sending: " + fileMsg.getFileName(), COLOR_SYSTEM_MSG);
+        JFileChooser save = new JFileChooser();
+        save.setSelectedFile(new File(fileMsg.getFileName()));
+        if (save.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         new Thread(() -> {
             try {
-                Files.write(saveLocation.toPath(), fileMsg.getFileData());
+                Files.write(save.getSelectedFile().toPath(), fileMsg.getFileData());
                 SwingUtilities.invokeLater(() ->
-                    appendSystemText("✅ File saved: " + saveLocation.getAbsolutePath(),
-                                     new Color(0, 140, 0))
-                );
+                    appendSystemText("✅ Saved: " + save.getSelectedFile().getAbsolutePath(),
+                        new Color(0, 140, 0)));
             } catch (IOException e) {
                 SwingUtilities.invokeLater(() ->
-                    appendSystemText("⚠ Could not save file: " + e.getMessage(),
-                                     COLOR_ERROR)
-                );
+                    appendSystemText("⚠ Save failed: " + e.getMessage(), COLOR_ERROR));
             }
         }, "FileSaveThread").start();
     }
 
-    // ── Display a Message in the chat area (unchanged) ─────────────────────
+    // ── Display message ────────────────────────────────────────────────────
     private void displayMessage(Message msg) {
         if (msg.getType() == Message.Type.USER_LIST) return;
 
@@ -500,20 +662,15 @@ public class ClientGUI extends JFrame {
         boolean italic = false;
 
         switch (msg.getType()) {
-
             case HISTORY_LOAD:
                 String[] lines = msg.getContent().split("\n");
-                appendSystemText(
-                    "── Group chat history (" + lines.length + " messages) ──",
-                    COLOR_TIMESTAMP
-                );
-                for (String line : lines) {
-                    appendRawText(line + "\n", Color.DARK_GRAY);
-                }
-                appendSystemText(
-                    "── Current session starts here ──",
-                    COLOR_TIMESTAMP
-                );
+                String label = (msg.getRoomName() != null)
+                    ? "Room history — " + msg.getRoomName()
+                    : "Previous session history";
+                appendSystemText("── " + label
+                    + " (" + lines.length + " messages) ──", COLOR_TIMESTAMP);
+                for (String line : lines) appendRawText(line + "\n", Color.DARK_GRAY);
+                appendSystemText("── Current session starts here ──", COLOR_TIMESTAMP);
                 return;
 
             case SERVER_INFO:
@@ -526,8 +683,7 @@ public class ClientGUI extends JFrame {
             case PRIVATE:
                 displayLine = "[" + msg.getTimestamp() + "] [PM] "
                             + msg.getSender() + " → " + msg.getReceiver()
-                            + ": " + Message.applyEmojiSubstitutions(
-                                            msg.getContent());
+                            + ": " + Message.applyEmojiSubstitutions(msg.getContent());
                 textColor   = COLOR_PRIVATE_MSG;
                 break;
 
@@ -537,49 +693,57 @@ public class ClientGUI extends JFrame {
                 textColor   = COLOR_SYSTEM_MSG;
                 break;
 
-            default:
+            default: // BROADCAST
                 displayLine = msg.toDisplayString();
-                textColor   = msg.getSender().equals(username)
-                              ? COLOR_MY_MSG
-                              : COLOR_OTHER_MSG;
+                if (msg.getRoomName() != null) {
+                    textColor = msg.getSender().equals(username)
+                        ? COLOR_MY_MSG : COLOR_ROOM_MSG;
+                } else {
+                    textColor = msg.getSender().equals(username)
+                        ? COLOR_MY_MSG : COLOR_OTHER_MSG;
+                }
         }
 
         appendStyledText(displayLine + "\n", textColor, italic);
         historyManager.appendMessage(displayLine);
     }
 
-    // ── Update user list (unchanged) ───────────────────────────────────────
+    // ── User list ──────────────────────────────────────────────────────────
     private void updateUserList(String userListStr) {
-        userListModel.clear();
+        boolean isRoomList = userListStr != null
+                             && userListStr.startsWith("ROOM:");
 
-        String currentSelection = (String) sendToCombo.getSelectedItem();
+        userListModel.clear();
+        String currentSel = (String) sendToCombo.getSelectedItem();
         sendToCombo.removeAllItems();
         sendToCombo.addItem("All");
 
-        if (userListStr != null && !userListStr.isEmpty()) {
-            String[] users = userListStr.split(",");
-            for (String u : users) {
-                if (!u.trim().isEmpty()) {
-                    userListModel.addElement(u.trim());
-                    if (!u.trim().equals(username)) {
-                        sendToCombo.addItem(u.trim());
-                    }
+        String names;
+        if (isRoomList) {
+            String[] parts = userListStr.split(":", 3);
+            names = parts.length >= 3 ? parts[2] : "";
+        } else {
+            names = userListStr != null ? userListStr : "";
+        }
+
+        if (!names.isEmpty()) {
+            for (String u : names.split(",")) {
+                u = u.trim();
+                if (!u.isEmpty()) {
+                    userListModel.addElement(u);
+                    if (!u.equals(username)) sendToCombo.addItem(u);
                 }
             }
         }
-
-        if (currentSelection != null) {
-            sendToCombo.setSelectedItem(currentSelection);
-        }
+        if (currentSel != null) sendToCombo.setSelectedItem(currentSel);
     }
 
-    // ── Connection status (unchanged logic, uses serverIp variable) ────────
+    // ── Connection status ──────────────────────────────────────────────────
     private void setConnectionStatus(boolean isConnected) {
         if (isConnected) {
             statusLabel.setText("Connected");
             statusLabel.setForeground(new Color(0, 180, 0));
             statusDot.setBackground(new Color(0, 200, 0));
-            // CHANGE: uses serverIp variable instead of SERVER_IP constant
             addressLabel.setText(serverIp + ":" + SERVER_PORT);
             sendButton.setEnabled(true);
             sendFileButton.setEnabled(true);
@@ -593,9 +757,19 @@ public class ClientGUI extends JFrame {
         statusDot.repaint();
     }
 
-    // ── Styled text helpers (unchanged) ────────────────────────────────────
+    // ── Load personal history ──────────────────────────────────────────────
+    private void loadAndDisplayHistory() {
+        List<String> history = historyManager.loadHistory();
+        if (history.isEmpty()) return;
+        appendSystemText("── Personal history (" + history.size() + " messages) ──",
+            COLOR_TIMESTAMP);
+        for (String line : history) appendRawText(line + "\n", Color.DARK_GRAY);
+        appendSystemText("── Current session starts here ──", COLOR_TIMESTAMP);
+    }
+
+    // ── Styled text helpers ────────────────────────────────────────────────
     private void appendStyledText(String text, Color color, boolean italic) {
-        Style style = chatPane.addStyle("style", null);
+        Style style = chatPane.addStyle("s", null);
         StyleConstants.setForeground(style, color);
         StyleConstants.setItalic(style, italic);
         StyleConstants.setFontSize(style, 14);
@@ -603,7 +777,7 @@ public class ClientGUI extends JFrame {
         try {
             chatDoc.insertString(chatDoc.getLength(), text, style);
         } catch (BadLocationException e) {
-            System.err.println("[GUI] Text insert error: " + e.getMessage());
+            System.err.println("[GUI] Text insert: " + e.getMessage());
         }
         chatPane.setCaretPosition(chatDoc.getLength());
     }
@@ -616,11 +790,12 @@ public class ClientGUI extends JFrame {
         appendStyledText(text, color, false);
     }
 
-    // ── Main entry point (unchanged) ───────────────────────────────────────
+    // ── Main ───────────────────────────────────────────────────────────────
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             try {
-                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+                UIManager.setLookAndFeel(
+                    "javax.swing.plaf.nimbus.NimbusLookAndFeel");
             } catch (Exception ignored) {}
             new ClientGUI();
         });

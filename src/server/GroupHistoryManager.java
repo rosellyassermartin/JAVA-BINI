@@ -5,12 +5,6 @@ import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * GroupHistoryManager.java — Saves and loads the shared group chat history.
- *
- * All broadcast messages are saved to chat_history/group_chat.txt
- * When a new user joins, the server reads this file and sends it to them.
- */
 public class GroupHistoryManager {
 
     private static final String HISTORY_DIR  = "chat_history";
@@ -22,7 +16,6 @@ public class GroupHistoryManager {
         ensureDirectoryExists();
     }
 
-    /** Appends one formatted line to the group history file. */
     public synchronized void appendMessage(String displayLine) {
         try (BufferedWriter writer = new BufferedWriter(
                 new FileWriter(historyPath.toFile(), true))) {
@@ -33,16 +26,13 @@ public class GroupHistoryManager {
         }
     }
 
-    /** Returns all lines from the group history file. Empty list if none. */
     public synchronized List<String> loadHistory() {
         List<String> lines = new ArrayList<>();
         if (!Files.exists(historyPath)) return lines;
         try (BufferedReader reader = new BufferedReader(
                 new FileReader(historyPath.toFile()))) {
             String line;
-            while ((line = reader.readLine()) != null) {
-                lines.add(line);
-            }
+            while ((line = reader.readLine()) != null) lines.add(line);
         } catch (IOException e) {
             System.err.println("[GroupHistory] Read error: " + e.getMessage());
         }
@@ -53,8 +43,7 @@ public class GroupHistoryManager {
         try {
             Files.createDirectories(Paths.get(HISTORY_DIR));
         } catch (IOException e) {
-            System.err.println("[GroupHistory] Cannot create directory: "
-                    + e.getMessage());
+            System.err.println("[GroupHistory] Cannot create dir: " + e.getMessage());
         }
     }
 }

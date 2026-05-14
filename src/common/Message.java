@@ -1,115 +1,86 @@
-package common;
+    package common;
 
-import java.io.Serializable;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
+    import java.io.Serializable;
+    import java.time.LocalTime;
+    import java.time.format.DateTimeFormatter;
 
-/**
- * Message.java — Shared data model sent between client and server.
- *
- * This class is Serializable so it can be sent over ObjectOutputStream /
- * ObjectInputStream (Java's built-in object serialization over TCP).
- *
- * Every feature (broadcast, private, file transfer, emoji) is encoded
- * inside a Message so the server only ever reads one type of object.
- */
-public class Message implements Serializable {
+    public class Message implements Serializable {
 
-    // Java requires this when using Serializable — keeps versions compatible
-    private static final long serialVersionUID = 1L;
+        private static final long serialVersionUID = 2L;
 
-    // ── Message types ──────────────────────────────────────────────────────
-  public enum Type {
-    BROADCAST,
-    PRIVATE,
-    JOIN,
-    LEAVE,
-    SERVER_INFO,
-    FILE_TRANSFER,
-    USER_LIST,
-    ADMIN_UPDATE,
-    HISTORY_LOAD    // carries group chat history to a newly joined client
-}
+        public enum Type {
+            BROADCAST,        // Send text to ALL in same room
+            PRIVATE,          // Send text to ONE specific user
+            JOIN,             // Client just connected (carries username)
+            LEAVE,            // Client disconnected
+            SERVER_INFO,      // Server → client status/system message
+            FILE_TRANSFER,    // Carries binary file data
+            USER_LIST,        // Server sends updated list of online users
+            ADMIN_UPDATE,     // Server → admin GUI update
+            HISTORY_LOAD,     // Carries group chat history to newly joined client
+            LOGIN,            // Client sends username+password; server replies ok/fail
+            ROOM_ACTION,      // Create room, join room, leave room, list rooms
+            TYPING            // "Alice is typing..." indicator
+        }
 
-    // ── Fields ─────────────────────────────────────────────────────────────
-    private final Type   type;          // What kind of message this is
-    private final String sender;        // Username of the sender
-    private final String receiver;      // Target username (null = everyone)
-    private final String content;       // Text content of the message
-    private final String timestamp;     // Human-readable time string
-    private       byte[] fileData;      // Binary payload for file transfers
-    private       String fileName;      // Original file name for transfers
+        private final Type   type;
+        private final String sender;
+        private final String receiver;
+        private final String content;
+        private final String timestamp;
+        private       byte[] fileData;
+        private       String fileName;
+        private       String password;
+        private       String roomAction;
+        private       String roomName;
 
-    // ── Constructor ────────────────────────────────────────────────────────
-    /**
-     * General-purpose constructor.
-     *
-     * @param type     Message category (BROADCAST, PRIVATE, etc.)
-     * @param sender   Who is sending this message
-     * @param receiver Who should receive it (null means everyone)
-     * @param content  The text body
-     */
-    public Message(Type type, String sender, String receiver, String content) {
-        this.type      = type;
-        this.sender    = sender;
-        this.receiver  = receiver;
-        this.content   = content;
-        // Capture send time in "hh:mm a" format, e.g. "10:32 AM"
-        this.timestamp = LocalTime.now()
-                                  .format(DateTimeFormatter.ofPattern("hh:mm a"));
+        public Message(Type type, String sender, String receiver, String content) {
+            this.type      = type;
+            this.sender    = sender;
+            this.receiver  = receiver;
+            this.content   = content;
+            this.timestamp = LocalTime.now()
+                    .format(DateTimeFormatter.ofPattern("hh:mm a"));
+        }
+
+        public Type   getType()       { return type; }
+        public String getSender()     { return sender; }
+        public String getReceiver()   { return receiver; }
+        public String getContent()    { return content; }
+        public String getTimestamp()  { return timestamp; }
+        public byte[] getFileData()   { return fileData; }
+        public String getFileName()   { return fileName; }
+        public String getPassword()   { return password; }
+        public String getRoomAction() { return roomAction; }
+        public String getRoomName()   { return roomName; }
+
+        public void setFileData(byte[] fileData, String fileName) {
+            this.fileData = fileData;
+            this.fileName = fileName;
+        }
+        public void setPassword(String password)       { this.password   = password; }
+        public void setRoomAction(String roomAction)   { this.roomAction = roomAction; }
+        public void setRoomName(String roomName)       { this.roomName   = roomName; }
+
+        public String toDisplayString() {
+            String base = "[" + timestamp + "] " + sender + ": " + content;
+            return applyEmojiSubstitutions(base);
+        }
+
+        public static String applyEmojiSubstitutions(String text) {
+            return text
+                .replace(":)",    "😊").replace(":(",    "😢")
+                .replace(":D",    "😄").replace(";)",    "😉")
+                .replace(":P",    "😛").replace(":o",    "😮")
+                .replace(":O",    "😮").replace("<3",    "❤️")
+                .replace(":+1:",  "👍").replace(":-1:", "👎")
+                .replace(":fire:","🔥").replace(":wave:","👋")
+                .replace(":star:","⭐");
+        }
+
+        @Override
+        public String toString() {
+            return "Message{type=" + type + ", sender=" + sender
+                + ", receiver=" + receiver + ", content=" + content + "}";
+        }
     }
-
-    // ── Getters ────────────────────────────────────────────────────────────
-    public Type   getType()      { return type; }
-    public String getSender()    { return sender; }
-    public String getReceiver()  { return receiver; }
-    public String getContent()   { return content; }
-    public String getTimestamp() { return timestamp; }
-    public byte[] getFileData()  { return fileData; }
-    public String getFileName()  { return fileName; }
-
-    // ── File helpers ───────────────────────────────────────────────────────
-    /** Attach binary file bytes and the original filename to this message. */
-    public void setFileData(byte[] fileData, String fileName) {
-        this.fileData = fileData;
-        this.fileName = fileName;
-    }
-
-    // ── Display helper ─────────────────────────────────────────────────────
-    /**
-     * Returns the formatted string shown in the chat area.
-     * Example: "[10:32 AM] Alice: Hello 😊"
-     */
-    public String toDisplayString() {
-        String base = "[" + timestamp + "] " + sender + ": " + content;
-        return applyEmojiSubstitutions(base);
-    }
-
-    /**
-     * Replaces common text emoticons/shortcuts with Unicode emoji.
-     * This runs on the display string so ALL clients see emoji.
-     */
-    public static String applyEmojiSubstitutions(String text) {
-        // Map text shortcodes → emoji characters
-        return text
-            .replace(":)",  "😊")
-            .replace(":(",  "😢")
-            .replace(":D",  "😄")
-            .replace(";)",  "😉")
-            .replace(":P",  "😛")
-            .replace(":o",  "😮")
-            .replace(":O",  "😮")
-            .replace("<3",  "❤️")
-            .replace(":+1:", "👍")
-            .replace(":-1:", "👎")
-            .replace(":fire:", "🔥")
-            .replace(":wave:", "👋")
-            .replace(":star:", "⭐");
-    }
-
-    @Override
-    public String toString() {
-        return "Message{type=" + type + ", sender=" + sender
-             + ", receiver=" + receiver + ", content=" + content + "}";
-    }
-}
